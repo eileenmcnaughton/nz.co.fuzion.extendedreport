@@ -25,11 +25,10 @@ class ActivityPivotTest extends BaseTestClass {
    *
    */
   public function testPivotReport(): void {
-    $contact = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'email' => 'demo@example.com']);
-    $this->ids['Contact'][] = $contact['id'];
-    $this->callAPISuccess('Activity', 'create', ['source_contact_id' => $contact['id'], 'activity_type_id' => 'Meeting', 'status_id' => 'Scheduled']);
-    $this->callAPISuccess('Activity', 'create', ['source_contact_id' => $contact['id'], 'activity_type_id' => 'Meeting', 'status_id' => 'Completed']);
-    $this->callAPISuccess('Activity', 'create', ['source_contact_id' => $contact['id'], 'activity_type_id' => 'Phone Call', 'status_id' => 'Completed']);
+    $contact = $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'email_primary.email' => 'demo@example.com']);
+    $this->createTestEntity('Activity', ['source_contact_id' => $contact['id'], 'activity_type_id:name' => 'Meeting', 'status_id:name' => 'Scheduled'], 'scheduled_meeting');
+    $this->createTestEntity('Activity', ['source_contact_id' => $contact['id'], 'activity_type_id:name' => 'Meeting', 'status_id:name' => 'Completed'], 'completed_meeting');
+    $this->createTestEntity('Activity', ['source_contact_id' => $contact['id'], 'activity_type_id:name' => 'Phone Call', 'status_id:name' => 'Completed'], 'completed_phone_call');
 
     $params = [
       'report_id' => 'activity/pivot',

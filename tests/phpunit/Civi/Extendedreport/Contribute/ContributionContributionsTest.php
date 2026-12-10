@@ -27,7 +27,7 @@ class ContributionContributionsTest extends BaseTestClass {
    *
    */
   public function testGetMetadata(): void {
-    $metadata = $this->callAPISuccess('ReportTemplate', 'getmetadata', ['report_id' => 'contribution/contributions'])['values'];
+    $metadata = $this->callApiV3Success('ReportTemplate', 'getmetadata', ['report_id' => 'contribution/contributions'])['values'];
     $this->assertEquals('Contribution ID', $metadata['fields']['contribution_id']['title']);
     $this->assertIsArray($metadata['fields']['contribution_id']);
   }
@@ -50,7 +50,7 @@ class ContributionContributionsTest extends BaseTestClass {
         'contribution_source' => '1',
       ],
     ], $overrides);
-    $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
   }
 
   /**
@@ -138,7 +138,7 @@ class ContributionContributionsTest extends BaseTestClass {
       ],
       'order_bys' => [['column' => 'contribution_source', 'order' => 'ASC']],
     ];
-    $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
   }
 
   /**
@@ -148,21 +148,21 @@ class ContributionContributionsTest extends BaseTestClass {
   public function testGetRowsHavingFilterBetween(): void {
     // Create 2 contacts - one with total of $50 & one with total of $100.
     $this->createContacts(2);
-    $this->callAPISuccess('Contribution', 'create', [
-      'financial_type_id' => 'Donation',
+    $this->createTestEntity('Contribution', [
+      'financial_type_id:name' => 'Donation',
       'total_amount' => 50,
       'contact_id' => $this->ids['Contact'][0],
-    ]);
-    $this->callAPISuccess('Contribution', 'create', [
-      'financial_type_id' => 'Donation',
+    ], 'first');
+    $this->createTestEntity('Contribution', [
+      'financial_type_id:name' => 'Donation',
       'total_amount' => 50,
       'contact_id' => $this->ids['Contact'][1],
-    ]);
-    $this->callAPISuccess('Contribution', 'create', [
-      'financial_type_id' => 'Donation',
+    ], 'second');
+    $this->createTestEntity('Contribution', [
+      'financial_type_id:name' => 'Donation',
       'total_amount' => 50,
       'contact_id' => $this->ids['Contact'][1],
-    ]);
+    ], 'third');
 
     $params = [
       'report_id' => 'contribution/contributions',
@@ -174,14 +174,14 @@ class ContributionContributionsTest extends BaseTestClass {
       ],
       'fields' => array_fill_keys(['contribution_financial_type_id', 'contribution_total_amount', 'civicrm_contact_contact_id'], 1),
     ];
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
     $this->assertCount(1, $rows);
     $this->assertEquals(100, $rows[0]['civicrm_contribution_contribution_total_amount_sum']);
     $this->assertEquals(2, $rows[0]['civicrm_contribution_contribution_total_amount_count']);
     // Make sure total amount is optional
     unset($params['fields']['contribution_total_amount']);
     $params['options']['metadata'] = ['labels'];
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params);
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params);
     $this->assertEquals(1, $rows['count']);
     $this->assertEquals([
       'civicrm_contact_civicrm_contact_contact_id' => 'Contact ID',
@@ -206,10 +206,11 @@ class ContributionContributionsTest extends BaseTestClass {
    */
   public function testGetRowsWithNotes(): void {
     $ids = $this->createTwoContactsWithContributions();
-    $this->callAPISuccess('Contribution', 'create', ['id' => $ids['id'], 'contribution_note' => 'first note', 'contact_id' => $this->ids['Contact'][1]]);
-    $this->callAPISuccess('Contribution', 'create', ['id' => $ids['id'], 'contribution_note' => 'second note', 'contact_id' => $this->ids['Contact'][1]]);
-    $this->callAPISuccess('Contact', 'create', ['note' => 'first contact note', 'id' => $this->ids['Contact'][1]]);
-    $this->callAPISuccess('Contact', 'create', ['note' => 'second contact note', 'id' => $this->ids['Contact'][1]]);
+    // The contribution_note and note params are apiv3-only shortcuts for creating notes.
+    $this->callApiV3Success('Contribution', 'create', ['id' => $ids['id'], 'contribution_note' => 'first note', 'contact_id' => $this->ids['Contact'][1]]);
+    $this->callApiV3Success('Contribution', 'create', ['id' => $ids['id'], 'contribution_note' => 'second note', 'contact_id' => $this->ids['Contact'][1]]);
+    $this->callApiV3Success('Contact', 'create', ['note' => 'first contact note', 'id' => $this->ids['Contact'][1]]);
+    $this->callApiV3Success('Contact', 'create', ['note' => 'second contact note', 'id' => $this->ids['Contact'][1]]);
     $rows = $this->getRows([
       'report_id' => 'contribution/contributions',
       'order_bys' => [['column' => 'contribution_id', 'order' => 'DESC']],
@@ -242,7 +243,7 @@ class ContributionContributionsTest extends BaseTestClass {
     $ids = $this->createCustomGroupWithField([], 'Address');
     $contribution = $this->createTwoContactsWithContributions();
 
-    $this->callAPISuccess('Address', 'create', [
+    $this->callApiV3Success('Address', 'create', [
       'contact_id' => $this->ids['Contact'][1],
       'custom_' . $ids['custom_field_id'] => $contribution['id'],
     ]);
@@ -259,16 +260,15 @@ class ContributionContributionsTest extends BaseTestClass {
     $contribution = [];
     $contacts = $this->createContacts(2);
     foreach ($contacts as $contact) {
-      $contribution = (array) $this->callAPISuccess('Contribution', 'create', [
+      $contribution = $this->createTestEntity('Contribution', [
         'total_amount' => 4,
-        'financial_type_id' => 'Donation',
+        'financial_type_id:name' => 'Donation',
         'contact_id' => $contact['id'],
-      ]);
+      ], (string) $contact['id']);
       if (!empty($ids)) {
         $contactParams = ['id' => $contact['id'], 'custom_' . $ids['custom_field_id'] => $contribution['id']];
-        $this->callAPISuccess('Contact', 'create', $contactParams);
+        $this->callApiV3Success('Contact', 'create', $contactParams);
       }
-      $this->ids['Contribution'][] = $contribution['id'];
     }
     return $contribution;
   }
@@ -288,7 +288,7 @@ class ContributionContributionsTest extends BaseTestClass {
       'custom_' . $id . '_op' => 'eq',
       'custom_' . $id . '_value' => $value,
     ];
-    return $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    return $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
   }
 
 }

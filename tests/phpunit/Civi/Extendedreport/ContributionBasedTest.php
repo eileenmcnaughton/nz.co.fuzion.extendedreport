@@ -23,8 +23,7 @@ class ContributionBasedTest extends BaseTestClass {
   public function setUp():void {
     parent::setUp();
     $this->enableAllComponents();
-    $contact = $this->callAPISuccess('Contact', 'create', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual']);
-    $this->contacts[] = $contact['id'];
+    $this->contacts[] = $this->createTestEntity('Contact', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual'])['id'];
   }
 
   /**
@@ -36,7 +35,7 @@ class ContributionBasedTest extends BaseTestClass {
    *   Parameters to pass to the report
    */
   public function testReport(array $params): void {
-    $this->callAPISuccess('Order', 'create', [
+    $this->callApiV3Success('Order', 'create', [
       'contact_id' => $this->contacts[0],
       'total_amount' => 5,
       'financial_type_id' => 'Member Dues',

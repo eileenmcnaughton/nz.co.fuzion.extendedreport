@@ -23,8 +23,7 @@ class LineItemParticipantTest extends BaseTestClass {
   public function setUp(): void {
     parent::setUp();
     $this->enableAllComponents();
-    $contact = $this->callAPISuccess('Contact', 'create', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual']);
-    $this->contacts[] = $contact['id'];
+    $this->contacts[] = $this->createTestEntity('Contact', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual'])['id'];
   }
 
   /**

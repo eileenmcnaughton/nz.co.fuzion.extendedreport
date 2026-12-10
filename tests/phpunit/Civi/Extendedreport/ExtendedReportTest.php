@@ -2,6 +2,8 @@
 
 namespace Civi\Extendedreport;
 
+use Civi\Api4\Setting;
+
 /**
  * FIXME - Add test description.
  *
@@ -43,13 +45,13 @@ class ExtendedReportTest extends BaseTestClass {
         // Hack alert - there is a bug whereby the table is deleted but the row isn't after ActivityExtendedTest.
         // So far I've failed to solve this properly - probably transaction rollback in some way.
         \CRM_Core_DAO::executeQuery("DELETE FROM civicrm_custom_group WHERE name = 'Contact'");
-        $this->callAPISuccess('Setting', 'create', ['logging' => TRUE]);
+        Setting::set(FALSE)->addValue('logging', TRUE)->execute();
       }
-      $this->callAPISuccess('ReportTemplate', 'getrows', [
+      $this->callApiV3Success('ReportTemplate', 'getrows', [
         'report_id' => $report['params']['report_url'],
       ]);
       if (!empty($report['is_require_logging'])) {
-        $this->callAPISuccess('Setting', 'create', ['logging' => FALSE]);
+        Setting::set(FALSE)->addValue('logging', FALSE)->execute();
       }
     }
   }
@@ -60,7 +62,7 @@ class ExtendedReportTest extends BaseTestClass {
    * @param string $reportID
    */
   public function testReportsRunAllFields(string $reportID): void {
-    $metadata = $this->callAPISuccess('ReportTemplate', 'getmetadata', ['report_id' => $reportID])['values'];
+    $metadata = $this->callApiV3Success('ReportTemplate', 'getmetadata', ['report_id' => $reportID])['values'];
     $params = [
       'report_id' => $reportID,
       'fields' => array_fill_keys(array_keys($metadata['fields']), 1),
@@ -78,9 +80,8 @@ class ExtendedReportTest extends BaseTestClass {
    * @param array $group_bys
    */
   public function testExtendedFields(array $group_bys = []): void {
-    $contact = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'first_name' => 'first', 'last_name' => 'last']);
-    $this->ids['Contact'][] = $contact['id'];
-    $this->callAPISuccess('Contribution', 'create', ['financial_type_id' => 'Donation', 'total_amount' => 10, 'contact_id' => $contact['id']]);
+    $contact = $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'first_name' => 'first', 'last_name' => 'last']);
+    $this->createTestEntity('Contribution', ['financial_type_id:name' => 'Donation', 'total_amount' => 10, 'contact_id' => $contact['id']]);
     $rows = $this->getRows([
       'report_id' => 'contribution/contributions',
       'extended_fields' => [
@@ -146,12 +147,12 @@ class ExtendedReportTest extends BaseTestClass {
    * @param array $fields
    */
   public function testExtendedOrderBys(array $fields): void {
-    $this->ids['Contact'][0] = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'first_name' => 'b', 'last_name' => 'a'])['id'];
-    $this->ids['Contact'][1] = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'first_name' => 'a', 'last_name' => 'b'])['id'];
-    $this->ids['Contact'][2] = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'first_name' => 'r', 'nick_name' => 'a', 'last_name' => 'c'])['id'];
-    $this->ids['Contact'][3] = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'first_name' => 'z', 'nick_name' => 'b', 'last_name' => 'd'])['id'];
-    foreach ($this->ids['Contact'] as $contactID) {
-      $this->callAPISuccess('Contribution', 'create', ['financial_type_id' => 'Donation', 'total_amount' => 10, 'contact_id' => $contactID]);
+    $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'first_name' => 'b', 'last_name' => 'a'], 'b');
+    $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'first_name' => 'a', 'last_name' => 'b'], 'a');
+    $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'first_name' => 'r', 'nick_name' => 'a', 'last_name' => 'c'], 'r');
+    $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'first_name' => 'z', 'nick_name' => 'b', 'last_name' => 'd'], 'z');
+    foreach ($this->ids['Contact'] as $identifier => $contactID) {
+      $this->createTestEntity('Contribution', ['financial_type_id:name' => 'Donation', 'total_amount' => 10, 'contact_id' => $contactID], $identifier);
     }
 
     $rows = $this->getRows([
@@ -202,7 +203,7 @@ class ExtendedReportTest extends BaseTestClass {
    * @dataProvider getAllNonLoggingReports
    */
   public function testReportsGroupFilter(string $reportID): void {
-    $group = $this->callAPISuccess('Group', 'create', ['title' => 'my group']);
+    $group = $this->createTestEntity('Group', ['title' => 'my group']);
     $params = [
       'report_id' => $reportID,
       'fields' => ['contribution_id' => 1],
@@ -210,7 +211,6 @@ class ExtendedReportTest extends BaseTestClass {
       'gid_value' => [$group['id']],
     ];
     $this->getRows($params);
-    $this->callAPISuccess('Group', 'delete', ['id' => $group['id']]);
   }
 
   /**
@@ -221,7 +221,7 @@ class ExtendedReportTest extends BaseTestClass {
    * @dataProvider getAllNonLoggingReports
    */
   public function testReportsTagFilter(string $reportID): void {
-    $tag = $this->callAPISuccess('Tag', 'create', ['name' => 'my tag']);
+    $tag = $this->createTestEntity('Tag', ['name' => 'my tag']);
     $params = [
       'report_id' => $reportID,
       'fields' => ['contribution_id' => 1],
@@ -229,7 +229,6 @@ class ExtendedReportTest extends BaseTestClass {
       'tagid_value' => [$tag['id']],
     ];
     $this->getRows($params);
-    $this->callAPISuccess('Tag', 'delete', ['id' => $tag['id']]);
   }
 
   /**
@@ -237,13 +236,13 @@ class ExtendedReportTest extends BaseTestClass {
    *
    */
   public function testReportsGroupFilterWorks(): void {
-    $group = $this->callAPISuccess('Group', 'create', ['title' => 'bob']);
-    $badBob = $this->callAPISuccess('Contact', 'create', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual']);
-    $goodBob = $this->callAPISuccess('Contact', 'create', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual']);
+    $group = $this->createTestEntity('Group', ['title' => 'bob']);
+    $badBob = $this->createTestEntity('Contact', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual'], 'bad_bob');
+    $goodBob = $this->createTestEntity('Contact', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual'], 'good_bob');
 
-    $this->callAPISuccess('GroupContact', 'create', ['group_id' => $group['id'], 'contact_id' => $goodBob['id'], 'status' => 'Added']);
-    $this->callAPISuccess('Contribution', 'create', ['financial_type_id' => 'Donation', 'total_amount' => 10, 'contact_id' => $badBob['id']]);
-    $this->callAPISuccess('Contribution', 'create', ['financial_type_id' => 'Donation', 'total_amount' => 10, 'contact_id' => $goodBob['id']]);
+    $this->createTestEntity('GroupContact', ['group_id' => $group['id'], 'contact_id' => $goodBob['id'], 'status' => 'Added']);
+    $this->createTestEntity('Contribution', ['financial_type_id:name' => 'Donation', 'total_amount' => 10, 'contact_id' => $badBob['id']], 'bad_bob');
+    $this->createTestEntity('Contribution', ['financial_type_id:name' => 'Donation', 'total_amount' => 10, 'contact_id' => $goodBob['id']], 'good_bob');
 
     $params = [
       'report_id' => 'contribution/detailextended',
@@ -253,10 +252,6 @@ class ExtendedReportTest extends BaseTestClass {
     ];
     $rows = $this->getRows($params);
     $this->assertCount(1, $rows);
-
-    $this->callAPISuccess('Contribution', 'get', ['api.Contribution.delete' => 1]);
-    $this->callAPISuccess('Contact', 'get', ['id' => ['IN' => [$goodBob['id'], $badBob['id']], 'api.Contact.delete' => 1]]);
-    $this->callAPISuccess('Group', 'delete', ['id' => $group['id']]);
   }
 
   /**
@@ -264,12 +259,12 @@ class ExtendedReportTest extends BaseTestClass {
    *
    */
   public function testReportsTagFilterWorks(): void {
-    $tag = $this->callAPISuccess('Tag', 'create', ['name' => 'bob']);
-    $badBob = $this->callAPISuccess('Contact', 'create', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual']);
-    $goodBob = $this->callAPISuccess('Contact', 'create', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual']);
-    $this->callAPISuccess('EntityTag', 'create', ['tag_id' => $tag['id'], 'entity_id' => $goodBob['id']]);
-    $this->callAPISuccess('Contribution', 'create', ['financial_type_id' => 'Donation', 'total_amount' => 10, 'contact_id' => $badBob['id']]);
-    $this->callAPISuccess('Contribution', 'create', ['financial_type_id' => 'Donation', 'total_amount' => 10, 'contact_id' => $goodBob['id']]);
+    $tag = $this->createTestEntity('Tag', ['name' => 'bob']);
+    $badBob = $this->createTestEntity('Contact', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual'], 'bad_bob');
+    $goodBob = $this->createTestEntity('Contact', ['first_name' => 'bob', 'last_name' => 'bob', 'contact_type' => 'Individual'], 'good_bob');
+    $this->createTestEntity('EntityTag', ['tag_id' => $tag['id'], 'entity_table' => 'civicrm_contact', 'entity_id' => $goodBob['id']]);
+    $this->createTestEntity('Contribution', ['financial_type_id:name' => 'Donation', 'total_amount' => 10, 'contact_id' => $badBob['id']], 'bad_bob');
+    $this->createTestEntity('Contribution', ['financial_type_id:name' => 'Donation', 'total_amount' => 10, 'contact_id' => $goodBob['id']], 'good_bob');
     $params = [
       'report_id' => 'contribution/detailextended',
       'fields' => ['contribution_id' => 1, 'contribution_contact_id' => 1],
@@ -278,11 +273,6 @@ class ExtendedReportTest extends BaseTestClass {
     ];
     $rows = $this->getRows($params);
     $this->assertCount(1, $rows);
-
-    $this->callAPISuccess('Tag', 'delete', ['id' => $tag['id']]);
-    $this->callAPISuccess('Contribution', 'get', ['api.Contribution.delete' => 1]);
-    $this->callAPISuccess('Contact', 'get', ['id' => ['IN' => [$goodBob['id'], $badBob['id']], 'api.Contact.delete' => 1]]);
-
   }
 
   /**
@@ -343,7 +333,6 @@ class ExtendedReportTest extends BaseTestClass {
         'pledge_payment_scheduled_amount' => '1',
       ],
     ];
-    $this->callAPISuccess('PledgePayment', 'get', []);
     $rows = $this->getRows($params);
     $this->assertCount(5, $rows);
     $this->assertEquals(14285.74, $rows[0]['civicrm_pledge_payment_pledge_payment_scheduled_amount_sum']);
