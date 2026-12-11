@@ -2,6 +2,8 @@
 
 namespace Civi\Extendedreport;
 
+use Civi\Api4\CustomField;
+
 
 /**
  * ReportTemplate.Getmetadata API Test Case
@@ -56,7 +58,7 @@ class GetmetadataTest extends BaseTestClass {
       'label' => 'bool_select_field',
     ]);
 
-    $result = $this->callAPISuccess('ReportTemplate', 'Getmetadata', ['debug' => 1, 'report_id' => 'pledge/details'])['values'];
+    $result = $this->callApiV3Success('ReportTemplate', 'Getmetadata', ['debug' => 1, 'report_id' => 'pledge/details'])['values'];
     $filters = $result['filters'];
 
     foreach ($filters as $fieldName => $filter) {
@@ -76,9 +78,9 @@ class GetmetadataTest extends BaseTestClass {
     $this->assertEquals('Pledge', $filters['custom_' . $multiSelectField['id']]['table_label']);
     $this->assertEquals(\CRM_Report_Form::OP_SELECT, $filters['custom_' . $booleanField['id']]['operatorType']);
 
-    foreach ([$dateField['id'], $ids['custom_field_id'], $selectField['id'], $multiSelectField['id'], $booleanField['id']] as $id) {
-      $this->callAPISuccess('CustomField', 'delete', ['id' => $id]);
-    }
+    CustomField::delete(FALSE)
+      ->addWhere('id', 'IN', [$dateField['id'], $ids['custom_field_id'], $selectField['id'], $multiSelectField['id'], $booleanField['id']])
+      ->execute();
   }
 
   /**
@@ -90,7 +92,7 @@ class GetmetadataTest extends BaseTestClass {
    *
    */
   public function testApiMetadataAllReports(string $reportID): void {
-    $result = $this->callAPISuccess('ReportTemplate', 'Getmetadata', ['report_id' => $reportID, 'debug' => 1])['values'];
+    $result = $this->callApiV3Success('ReportTemplate', 'Getmetadata', ['report_id' => $reportID, 'debug' => 1])['values'];
     $filters = $result['filters'];
     foreach ($filters as $fieldName => $filter) {
       $this->assertEquals(TRUE, $filter['is_filters']);
@@ -108,7 +110,7 @@ class GetmetadataTest extends BaseTestClass {
    *
    */
   public function testApiMetadataContactFilters(): void {
-    $result = $this->callAPISuccess('ReportTemplate', 'Getmetadata', ['report_id' => 'contact/addresshistory'])['values'];
+    $result = $this->callApiV3Success('ReportTemplate', 'Getmetadata', ['report_id' => 'contact/addresshistory'])['values'];
     $this->assertEquals(TRUE, $result['metadata']['contact_id']['is_contact_filter']);
     $this->assertEmpty($result['order_bys']);
   }

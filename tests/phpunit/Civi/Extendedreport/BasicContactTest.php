@@ -2,6 +2,9 @@
 
 namespace Civi\Extendedreport;
 
+use Civi\Api4\CustomField;
+use Civi\Api4\CustomGroup;
+
 /**
  * Test contribution DetailExtended class.
  *
@@ -25,10 +28,10 @@ class BasicContactTest extends BaseTestClass {
   public function setUp(): void {
     parent::setUp();
     $this->createCustomGroupWithField(['CustomField' => ['html_type' => 'CheckBox', 'option_values' => ['two' => 'A couple', 'three' => 'A few', 'four' => 'Too Many']]]);
-    $contact = $this->callAPISuccess('Contact', 'create', ['organization_name' => 'Amazons', 'last_name' => 'Woman', 'contact_type' => 'Organization', 'custom_' . $this->customFieldID => 'three']);
+    $contact = $this->callApiV3Success('Contact', 'create', ['organization_name' => 'Amazons', 'last_name' => 'Woman', 'contact_type' => 'Organization', 'custom_' . $this->customFieldID => 'three']);
 
     $this->contacts[] = $contact['id'];
-    $contact = $this->callAPISuccess('Contact', 'create', [
+    $contact = $this->callApiV3Success('Contact', 'create', [
       'first_name' => 'Wonder',
       'last_name' => 'Woman',
       'contact_type' => 'Individual',
@@ -42,12 +45,8 @@ class BasicContactTest extends BaseTestClass {
   /**
    */
   public function tearDown(): void {
-    $fields = $this->callAPISuccess('CustomField', 'get', ['custom_group_id' => $this->customGroupID])['values'];
-    foreach ($fields as $field) {
-      $this->callAPISuccess('CustomField', 'delete', ['id' => $field['id']]);
-    }
-
-    $this->callAPISuccess('CustomGroup', 'delete', ['id' => $this->customGroupID]);
+    CustomField::delete(FALSE)->addWhere('custom_group_id', '=', $this->customGroupID)->execute();
+    CustomGroup::delete(FALSE)->addWhere('id', '=', $this->customGroupID)->execute();
     parent::tearDown();
   }
 
@@ -58,7 +57,7 @@ class BasicContactTest extends BaseTestClass {
    */
   public function testCustomFieldFilter(): void {
     $customField = $this->customFieldCreate(['html_type' => 'Autocomplete-Select', 'data_type' => 'ContactReference', 'default_value' => '', 'custom_group_id' => $this->customGroupID]);
-    $this->callAPISuccess('Contact', 'create', ['custom_' . $customField['id'] => $this->contacts[0], 'id' => $this->contacts['1']]);
+    $this->callApiV3Success('Contact', 'create', ['custom_' . $customField['id'] => $this->contacts[0], 'id' => $this->contacts['1']]);
     $params = [
       'report_id' => 'contact/contactbasic',
       'custom_' . $customField['id'] . '_value' => 'Amaz',

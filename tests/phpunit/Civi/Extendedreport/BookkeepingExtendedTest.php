@@ -26,16 +26,15 @@ class BookkeepingExtendedTest extends BaseTestClass {
   public function setUp(): void {
     parent::setUp();
     $this->enableAllComponents();
-    $contact = $this->callAPISuccess('Contact', 'create', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual']);
-    $this->ids['Contact'][] = $contact['id'];
+    $this->createTestEntity('Contact', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual']);
   }
 
   /**
    * Test the bookkeeping report with some data.
    */
   public function testBookkeepingReport(): void {
-    $this->callAPISuccess('Order', 'create', [
-      'contact_id' => $this->ids['Contact'][0],
+    $this->callApiV3Success('Order', 'create', [
+      'contact_id' => $this->getTestEntityID('Contact'),
       'total_amount' => 5,
       'financial_type_id' => 'Member Dues',
       'contribution_status_id' => 'Pending',

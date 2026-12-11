@@ -25,21 +25,22 @@ class DetailExtendedTest extends BaseTestClass {
    * Test joining in the batch table.
    */
   public function testBatchJoin(): void {
-    $batchID = $this->callAPISuccess('Batch', 'create', ['title' => 'batch', 'status_id' => 'Open'])['id'];
-    $this->ids['contact'][] = $this->callAPISuccess('Contact', 'create', ['contact_type' => 'Individual', 'email' => 'e@example.com'])['id'];
-    $this->callAPISuccess('Contribution', 'create', [
-      'contact_id' => $this->ids['contact'][0],
+    $batchID = $this->createTestEntity('Batch', ['title' => 'batch', 'status_id:name' => 'Open'])['id'];
+    $contactID = $this->createTestEntity('Contact', ['contact_type' => 'Individual', 'email_primary.email' => 'e@example.com'])['id'];
+    // apiv3 is used here because batch_id is an apiv3-only shortcut to create the EntityBatch.
+    $this->callApiV3Success('Contribution', 'create', [
+      'contact_id' => $contactID,
       'total_amount' => 5,
       'financial_type_id' => 'Donation',
       'batch_id' => $batchID,
       'status_id' => 'Completed',
     ]);
 
-    $this->callAPISuccess('Contribution', 'create', [
-      'contact_id' => $this->ids['contact'][0],
+    $this->createTestEntity('Contribution', [
+      'contact_id' => $contactID,
       'total_amount' => 15,
-      'financial_type_id' => 'Donation',
-      'status_id' => 'Completed',
+      'financial_type_id:name' => 'Donation',
+      'contribution_status_id:name' => 'Completed',
     ]);
 
     $params = [
@@ -54,7 +55,7 @@ class DetailExtendedTest extends BaseTestClass {
       'batch_title_op' => 'nnll',
       'batch_title_value' => '',
     ];
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
     $this->assertCount(1, $rows);
   }
 

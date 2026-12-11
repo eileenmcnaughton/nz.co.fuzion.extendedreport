@@ -31,26 +31,25 @@ class ContributionPivotTest extends BaseTestClass {
    * @param $overrides
    */
   public function testGetRows($overrides): void {
-    $this->ids['Contact'][0] = $this->callAPISuccess('Contact', 'create', [
+    $contactID = $this->createTestEntity('Contact', [
       'contact_type' => 'Individual',
       'first_name' => 'Charlie',
       'last_name' => 'Chaplin',
     ])['id'];
-    foreach ([2, 3, 4] as $year) {
-      $this->callAPISuccess('Contribution', 'create', [
-        'contact_id' => $this->ids['Contact'][0],
-        'financial_type_id' => 'Donation',
-        'receive_date' => (2000 + $year) . '09-09',
-        'payment_instrument_id' => 'Cash',
+    foreach ([2002, 2003, 2004] as $year) {
+      $this->createTestEntity('Contribution', [
+        'contact_id' => $contactID,
+        'financial_type_id:name' => 'Donation',
+        'receive_date' => $year . '-09-09',
+        'payment_instrument_id:name' => 'Cash',
         'total_amount' => 2345.44,
-        'skipRecentView' => TRUE,
-      ]);
+      ], (string) $year);
     }
     $params = array_merge([
       'report_id' => 'contribution/pivot'
     ], $overrides);
 
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
     $this->assertNotEmpty($rows);
   }
 

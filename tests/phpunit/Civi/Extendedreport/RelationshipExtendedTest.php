@@ -28,14 +28,14 @@ class RelationshipExtendedTest extends BaseTestClass {
     $this->enableAllComponents();
     $this->createCustomGroupWithField();
 
-    $contact = $this->callAPISuccess('Contact', 'create', [
+    $contact = $this->callApiV3Success('Contact', 'create', [
       'organization_name' => 'Amazons',
       'last_name' => 'Woman',
       'contact_type' => 'Organization',
       'custom_' . $this->customFieldID => 'super org',
     ]);
     $this->contacts[] = $contact['id'];
-    $contact = $this->callAPISuccess('Contact', 'create', [
+    $contact = $this->callApiV3Success('Contact', 'create', [
       'first_name' => 'Wonder',
       'last_name' => 'Woman',
       'contact_type' => 'Individual',

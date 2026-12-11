@@ -2,6 +2,9 @@
 
 namespace Civi\Extendedreport;
 
+use Civi\Api4\CustomField;
+use Civi\Api4\CustomGroup;
+
 /**
  * Test contribution DetailExtended class.
  *
@@ -24,10 +27,10 @@ class ExtendedContactTest extends BaseTestClass {
     parent::setUp();
     $this->enableAllComponents();
     $this->createCustomGroupWithField(['CustomField' => ['html_type' => 'CheckBox', 'option_values' => ['two' => 'A couple', 'three' => 'A few', 'four' => 'Too Many']]]);
-    $contact = $this->callAPISuccess('Contact', 'create', ['organization_name' => 'Amazons', 'last_name' => 'Woman', 'contact_type' => 'Organization', 'custom_' . $this->customFieldID => 'three']);
+    $contact = $this->callApiV3Success('Contact', 'create', ['organization_name' => 'Amazons', 'last_name' => 'Woman', 'contact_type' => 'Organization', 'custom_' . $this->customFieldID => 'three']);
 
     $this->contacts[] = $contact['id'];
-    $contact = $this->callAPISuccess('Contact', 'create', [
+    $contact = $this->callApiV3Success('Contact', 'create', [
       'first_name' => 'Wonder',
       'last_name' => 'Woman',
       'contact_type' => 'Individual',
@@ -42,8 +45,8 @@ class ExtendedContactTest extends BaseTestClass {
    * Clean up after test.
    */
   public function tearDown(): void {
-    $this->callAPISuccess('CustomField', 'delete', ['id' => $this->customFieldID]);
-    $this->callAPISuccess('CustomGroup', 'delete', ['id' => $this->customGroupID]);
+    CustomField::delete(FALSE)->addWhere('id', '=', $this->customFieldID)->execute();
+    CustomGroup::delete(FALSE)->addWhere('id', '=', $this->customGroupID)->execute();
     parent::tearDown();
   }
 
@@ -56,14 +59,14 @@ class ExtendedContactTest extends BaseTestClass {
       'aggregate_column_headers' => 'civicrm_contact_gender_id',
       'aggregate_row_headers' => 'custom_' . $this->customFieldID,
     ];
-    $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $this->callApiV3Success('ReportTemplate', 'getrows', $params);
 
     $params = [
       'report_id' => 'contact/contactextended',
       'aggregate_column_headers' => 'custom_' . $this->customFieldID,
       'aggregate_row_headers' => 'civicrm_contact_gender_id',
     ];
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params)['values'];
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params)['values'];
     $this->assertEquals('Female', $rows[1]['civicrm_contact_civicrm_contact_gender_id']);
   }
 

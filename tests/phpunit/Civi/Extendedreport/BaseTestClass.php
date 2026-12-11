@@ -4,19 +4,24 @@ namespace Civi\Extendedreport;
 
 use Civi\Api4\Activity;
 use Civi\Api4\ActivityContact;
+use Civi\Api4\Contact;
+use Civi\Api4\Contribution;
 use Civi\Api4\CustomField;
 use Civi\Api4\CustomGroup;
+use Civi\Api4\Setting;
 use Civi\Test;
 use Civi\Test\Api3TestTrait;
 use Civi\Test\CiviEnvBuilder;
+use Civi\Test\EntityTrait;
 use Civi\Test\HeadlessInterface;
 use Civi\Test\HookInterface;
 use CRM_Core_BAO_CustomField;
 use CRM_Core_DAO;
 use CRM_Core_PseudoConstant;
 use PHPUnit\Framework\TestCase;
-use function civicrm_api3;
+use function civicrm_api4;
 use Civi\Api4\Managed;
+use Civi\Api4\Pledge;
 
 /**
  * FIXME - Add test description.
@@ -35,6 +40,7 @@ use Civi\Api4\Managed;
 class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface {
 
   use Api3TestTrait;
+  use EntityTrait;
 
   /**
    * @var int
@@ -46,12 +52,12 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
    */
   protected $customGroupID;
 
-  protected $ids = [];
-
   /**
    * @var mixed
    */
   protected $customGroup;
+
+  protected $_apiversion = 3;
 
   /**
    * Set up for headless tests.
@@ -92,7 +98,10 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
             $this->cleanUpContact($entityID);
           }
           else {
-            civicrm_api3($entity, 'delete', ['id' => $entityID]);
+            civicrm_api4($entity, 'delete', [
+              'checkPermissions' => FALSE,
+              'where' => [['id', '=', $entityID]],
+            ]);
           }
         }
         catch (\CRM_Core_Exception $e) {
@@ -111,20 +120,13 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
    * @noinspection PhpDocMissingThrowsInspection
    */
   public function cleanUpContact(int $contactId): void {
-    $contributions = $this->callAPISuccess('Contribution', 'get', [
-      'contact_id' => $contactId,
-    ])['values'];
     $activities = (array) ActivityContact::get(FALSE)->addWhere('contact_id', '=', $contactId)->execute()->indexBy('activity_id');
     Activity::delete(FALSE)->addWhere('id', 'IN', array_keys($activities))->execute();
-    foreach ($contributions as $id => $details) {
-      $this->callAPISuccess('Contribution', 'delete', [
-        'id' => $id,
-      ]);
-    }
-    $this->callAPISuccess('Contact', 'delete', [
-      'id' => $contactId,
-      'skip_undelete' => TRUE,
-    ]);
+    Contribution::delete(FALSE)->addWhere('contact_id', '=', $contactId)->execute();
+    Contact::delete(FALSE)
+      ->addWhere('id', '=', $contactId)
+      ->setUseTrash(FALSE)
+      ->execute();
   }
 
   /**
@@ -142,7 +144,7 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
    */
   protected function getRows(array $params) {
     $params['options']['metadata'] = ['title', 'labels', 'sql'];
-    $rows = $this->callAPISuccess('ReportTemplate', 'getrows', $params);
+    $rows = $this->callApiV3Success('ReportTemplate', 'getrows', $params);
     $this->sql = $rows['metadata']['sql'];
     $this->labels = $rows['metadata']['labels'] ?? [];
     return $rows['values'];
@@ -166,18 +168,25 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
       $params['extends'] = $entity;
       CRM_Core_PseudoConstant::flush();
 
-      $groups = $this->callAPISuccess('CustomGroup', 'get', ['name' => $entity]);
+      $groups = (array) CustomGroup::get(FALSE)
+        ->addWhere('name', '=', $entity)
+        ->execute()
+        ->indexBy('id');
       // cleanup first to save misery.
-      $customGroupParams = empty($groups['count']) ? ['custom_group_id' => ['IS NULL' => 1]] : ['custom_group_id' => ['IN' => array_keys($groups['values'])]];
-      $fields = $this->callAPISuccess('CustomField', 'get', $customGroupParams, print_r($groups, 1));
-      foreach ($fields['values'] as $field) {
-        // delete from the table as it may be an orphan & if not the group drop will sort out.
-        CRM_Core_DAO::executeQuery('DELETE FROM civicrm_custom_field WHERE id = ' . (int) $field['id']);
+      if ($groups) {
+        $fields = CustomField::get(FALSE)
+          ->addSelect('id')
+          ->addWhere('custom_group_id', 'IN', array_keys($groups))
+          ->execute();
+        foreach ($fields as $field) {
+          // delete from the table as it may be an orphan & if not the group drop will sort out.
+          CRM_Core_DAO::executeQuery('DELETE FROM civicrm_custom_field WHERE id = ' . (int) $field['id']);
+        }
       }
 
-      foreach ($groups['values'] as $group) {
+      foreach ($groups as $group) {
         if (CRM_Core_DAO::singleValueQuery("SHOW TABLES LIKE '" . $group['table_name'] . "'")) {
-          $this->callAPISuccess('CustomGroup', 'delete', ['id' => $group['id']]);
+          CustomGroup::delete(FALSE)->addWhere('id', '=', $group['id'])->execute();
         }
         else {
           CRM_Core_DAO::executeQuery('DELETE FROM civicrm_custom_group WHERE id = ' . $group['id']);
@@ -197,7 +206,7 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
       }
       $customField = $this->customFieldCreate($customFieldParams);
       $this->customGroupID = $customGroup['id'];
-      $this->customGroup = $customGroup['values'][$customGroup['id']];
+      $this->customGroup = $customGroup;
       $this->customFieldID = $customField['id'];
       CRM_Core_PseudoConstant::flush();
       return [
@@ -234,12 +243,9 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
     }
 
     //have a crack @ deleting it first in the hope this will prevent derailing our tests
-    $this->callAPISuccess('custom_group', 'get', [
-      'title' => $params['title'],
-      ['api.custom_group.delete' => 1],
-    ]);
+    CustomGroup::delete(FALSE)->addWhere('title', '=', $params['title'])->execute();
 
-    return $this->callAPISuccess('custom_group', 'create', $params);
+    return $this->createTestEntity('CustomGroup', $params, $params['title']);
   }
 
 
@@ -250,8 +256,9 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
    *   (custom_group_id) is required.
    *
    * @return array
+   *   The created custom field.
+   *
    * @throws \CRM_Core_Exception
-   * @throws \Exception
    */
   protected function customFieldCreate(array $params): array {
     $params = array_merge([
@@ -263,7 +270,7 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
       'default_value' => 'defaultValue',
     ], $params);
 
-    $result = $this->callAPISuccess('custom_field', 'create', $params);
+    $result = $this->createTestEntity('CustomField', $params, $params['label']);
     // these 2 functions are called with force to flush static caches
     CRM_Core_BAO_CustomField::getTableColumnGroup($result['id'], 1);
     \CRM_Core_Component::getEnabledComponents(1);
@@ -354,7 +361,7 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
     while ($dao->fetch()) {
       $components[$dao->id] = $dao->name;
     }
-    $this->callAPISuccess('Setting', 'create', ['enable_components' => $components]);
+    Setting::set(FALSE)->addValue('enable_components', array_values($components))->execute();
     Managed::reconcile(FALSE)->setModules(['nz.co.fuzion.extendedreport'])->execute();
   }
 
@@ -483,9 +490,9 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
     $data = $this->getContactData($type, $quantity);
     $contacts = [];
     foreach ($data as $params) {
-      $contact = $this->callAPISuccess('Contact', 'create', $params);
-      $contacts[$contact['id']] = $contact['values'][$contact['id']];
-      $this->ids['Contact'][] = $contact['id'];
+      // Use the next numeric index as the identifier so tests can access $this->ids['Contact'][0] etc.
+      $contact = $this->createTestEntity('Contact', $params, (string) count($this->ids['Contact'] ?? []));
+      $contacts[$contact['id']] = $contact;
     }
     return $contacts;
   }
@@ -555,24 +562,29 @@ class BaseTestClass extends TestCase implements HeadlessInterface, HookInterface
       ],
     ];
     // Store the ids for later cleanup.
-    $pledges = $this->callAPISuccess('Pledge', 'get', [])['values'];
-    $this->ids['Pledge'] = array_keys($pledges);
+    $this->ids['Pledge'] = Pledge::get(FALSE)->execute()->column('id');
 
     foreach ($contacts as $params) {
-      $contact = $this->callAPISuccess('Contact', 'create', $params);
-      $contributions = $this->callAPISuccess('Contribution', 'get', ['contact_id' => $contact['id']]);
-      $pledges = $this->callAPISuccess('Pledge', 'get', ['contact_id' => $contact['id']]);
-      foreach ($contributions['values'] as $contribution) {
-        $this->callAPISuccess('PledgePayment', 'create', [
+      $contact = $this->callApiV3Success('Contact', 'create', $params);
+      $contributions = Contribution::get(FALSE)
+        ->addSelect('id', 'total_amount')
+        ->addWhere('contact_id', '=', $contact['id'])
+        ->execute();
+      $pledgeID = Pledge::get(FALSE)
+        ->addWhere('contact_id', '=', $contact['id'])
+        ->execute()
+        ->single()['id'];
+      foreach ($contributions as $contribution) {
+        $this->callApiV3Success('PledgePayment', 'create', [
           'contribution_id' => $contribution['id'],
-          'pledge_id' => $pledges['id'],
+          'pledge_id' => $pledgeID,
           'status_id' => 'Completed',
           'actual_amount' => $contribution['total_amount'],
         ]);
       }
       if (($params['organization_name'] ?? NULL) === 'Heros Inc.') {
-        $this->callAPISuccess('PledgePayment', 'get', [
-          'pledge_id' => $pledges['id'],
+        $this->callApiV3Success('PledgePayment', 'get', [
+          'pledge_id' => $pledgeID,
           'options' => ['limit' => 1, 'sort' => 'scheduled_date DESC'],
           'api.PledgePayment.create' => [
             'scheduled_amount' => 14285.74,

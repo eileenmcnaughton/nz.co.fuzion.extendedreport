@@ -81,7 +81,7 @@ class ContributionDetailExtendedTest extends BaseTestClass {
    *
    */
   protected function setupData(): void {
-    $this->callAPISuccess('Order', 'create', [
+    $this->callApiV3Success('Order', 'create', [
       'contact_id' => $this->contacts[0],
       'total_amount' => 5,
       'financial_type_id' => 'Member Dues',
@@ -119,7 +119,7 @@ class ContributionDetailExtendedTest extends BaseTestClass {
       $total += $row['civicrm_contribution_contribution_total_amount_sum'];
     }
     $this->assertEquals(9150, $total);
-    $stats = $this->callAPISuccess('ReportTemplate', 'getstatistics', $params)['values'];
+    $stats = $this->callApiV3Success('ReportTemplate', 'getstatistics', $params)['values'];
     $this->assertEquals('$ 9,150.00 (60)', $stats['counts']['amount']['value']);
   }
 
@@ -133,22 +133,22 @@ class ContributionDetailExtendedTest extends BaseTestClass {
       $this->getContactData('Individual', 10),
       $this->getContactData('Household', 10)
     );
-    foreach ($contactData as $contactParams) {
-      $contact = $this->callAPISuccess('Contact', 'create', $contactParams);
-      $this->callAPISuccess('Contribution', 'create', [
+    foreach ($contactData as $index => $contactParams) {
+      $contact = $this->createTestEntity('Contact', $contactParams, 'contact_' . $index);
+      $this->createTestEntity('Contribution', [
         'contact_id' => $contact['id'],
         'total_amount' => $amount,
-        'financial_type_id' => 'Donation',
+        'financial_type_id:name' => 'Donation',
         'receive_date' => '2018-12-09',
-      ]);
+      ], 'december_' . $index);
       $this->contacts[] = $contact;
       $amount += 5;
-      $this->callAPISuccess('Contribution', 'create', [
+      $this->createTestEntity('Contribution', [
         'contact_id' => $contact['id'],
         'total_amount' => $amount,
-        'financial_type_id' => 'Donation',
+        'financial_type_id:name' => 'Donation',
         'receive_date' => '2018-11-09',
-      ]);
+      ], 'november_' . $index);
       $amount += 5;
     }
   }

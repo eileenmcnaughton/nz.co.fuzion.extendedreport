@@ -25,34 +25,33 @@ class ContributionOverviewExtendedTest extends BaseTestClass {
   public function setUp(): void {
     parent::setUp();
     $this->enableAllComponents();
-    $contact = $this->callAPISuccess('Contact', 'create', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual']);
-    $this->ids['Contact'][] = $contact['id'];
+    $contact = $this->createTestEntity('Contact', ['first_name' => 'Wonder', 'last_name' => 'Woman', 'contact_type' => 'Individual']);
 
-    $this->callAPISuccess('Contribution', 'create', [
+    $this->createTestEntity('Contribution', [
       'contact_id' => $contact['id'],
       'receive_date' => '2017-08-09',
       'total_amount' => 5,
-      'financial_type_id' => 'Donation',
-    ]);
-    $this->callAPISuccess('Contribution', 'create', [
+      'financial_type_id:name' => 'Donation',
+    ], '2017_donation');
+    $this->createTestEntity('Contribution', [
       'contact_id' => $contact['id'],
       'receive_date' => '1 month ago',
       'total_amount' => 500,
-      'financial_type_id' => 'Donation',
-    ]);
-    $this->callAPISuccess('Contribution', 'create', [
+      'financial_type_id:name' => 'Donation',
+    ], 'recent_donation');
+    $this->createTestEntity('Contribution', [
       'contact_id' => $contact['id'],
       'receive_date' => '1 month ago',
       'total_amount' => 10,
-      'financial_type_id' => 'Member Dues',
-    ]);
+      'financial_type_id:name' => 'Member Dues',
+    ], 'recent_member_dues');
   }
 
   /**
    * Test the ContributionOverviewExtended report with group by.
    */
   public function testContributionExtendedReport(): void {
-    $this->callAPISuccess('Order', 'create', ['contact_id' => $this->ids['Contact'][0], 'total_amount' => 5, 'financial_type_id' => 'Member Dues', 'contribution_status_id' => 'Pending', 'api.Payment.create' => ['total_amount' => 5]]);
+    $this->callApiV3Success('Order', 'create', ['contact_id' => $this->getTestEntityID('Contact'), 'total_amount' => 5, 'financial_type_id' => 'Member Dues', 'contribution_status_id' => 'Pending', 'api.Payment.create' => ['total_amount' => 5]]);
     $params = [
       'report_id' => 'contribution/overview',
       'fields' => [
